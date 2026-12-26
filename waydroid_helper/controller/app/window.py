@@ -74,6 +74,39 @@ if TYPE_CHECKING:
 Adw.init()
 
 
+class CursorOverlay(Gtk.Widget):
+    """Overlay pointer for global gamepad cursor mode."""
+
+    def __init__(self, session):
+        super().__init__(visible=False)
+        self.session = session
+
+    def do_snapshot(self, snapshot: Gtk.Snapshot) -> None:
+        if not self.session.active:
+            return
+        x, y = self.session.position
+        size = 18.0
+        rect = Graphene.Rect().alloc()
+        rect.init(x - size / 2, y - size / 2, size, size)
+        rounded = Gsk.RoundedRect()
+        rounded.init_from_rect(rect, size / 2)
+        color = Gdk.RGBA()
+        color.parse("rgba(255,255,255,0.92)")
+        border_color = Gdk.RGBA()
+        border_color.parse("rgba(0,0,0,0.75)")
+        snapshot.append_border(rounded, [2.0, 2.0, 2.0, 2.0], [border_color, border_color, border_color, border_color])
+        snapshot.append_border(rounded, [1.0, 1.0, 1.0, 1.0], [color, color, color, color])
+        dot = Graphene.Rect().alloc()
+        dot.init(x - 2, y - 2, 4, 4)
+        dot_round = Gsk.RoundedRect()
+        dot_round.init_from_rect(dot, 2)
+        fill = Gdk.RGBA()
+        fill.parse("rgba(80,220,255,0.95)")
+        snapshot.push_rounded_clip(dot_round)
+        snapshot.append_color(fill, dot)
+        snapshot.pop()
+
+
 class CircleOverlay(Gtk.Widget):
     """Circular overlay for drawing skill release range indicators."""
 
@@ -248,6 +281,17 @@ class MappingWindow(Adw.Window):
         self.circle_overlay = CircleOverlay()
         self.circle_overlay.set_can_target(False)
         overlay.add_overlay(self.circle_overlay)
+
+        from waydroid_helper.controller.core.cursor_mode import CursorModeSession
+        self.cursor_mode = CursorModeSession(
+            event_bus=self.event_bus,
+            pointer_id_manager=self.pointer_id_manager,
+            screen_geometry=self.screen_geometry,
+            on_changed=self._on_cursor_mode_changed,
+        )
+        self.cursor_overlay = CursorOverlay(self.cursor_mode)
+        self.cursor_overlay.set_can_target(False)
+        overlay.add_overlay(self.cursor_overlay)
 
         self.settings_popover_presenter = WidgetSettingsPopoverPresenter(
             self,
@@ -425,6 +469,10 @@ class MappingWindow(Adw.Window):
 
     def _on_widget_selection_overlay(self, event: Event[CircleProjection | None]):
         self.circle_overlay.set_circle_data(event.data)
+
+    def _on_cursor_mode_changed(self):
+        self.cursor_overlay.set_visible(self.cursor_mode.active)
+        self.cursor_overlay.queue_draw()
 
     def _on_widget_settings_requested(self, event: "Event[bool]") -> None:
         event.source.prepare_settings()

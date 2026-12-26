@@ -221,6 +221,9 @@ class GamepadInput:
         return set().union(*(pad.analog_triggers for pad in self.devices.values()))
 
     def reset(self):
+        cursor = getattr(self.window, "cursor_mode", None)
+        if cursor is not None and cursor.active:
+            cursor.deactivate()
         for device, pad in self.devices.items():
             if pad.right_stick:
                 pad.right_stick.reset()
@@ -341,6 +344,12 @@ class GamepadInput:
                 pad.wait_for_center.add(stick)
             return
         pad.active_sticks.add(stick)
+        cursor = getattr(window, "cursor_mode", None)
+        if cursor is not None and cursor.active:
+            if stick == "left":
+                cursor.set_vector(*vector)
+            # swallow right stick (and left stick non-movement side effects)
+            return True
         if stick == "right" and pad.right_stick.update(*vector):
             return True
         window.event_bus.emit(
@@ -357,6 +366,50 @@ class GamepadInput:
             )
         pad.active_sticks.clear()
 
+    def _cursor_active(self):
+        cursor = getattr(self.window, 'cursor_mode', None)
+        return cursor is not None and cursor.active
+
+    def _handle_cursor_button(self, device, name, pressed):
+        cursor = getattr(self.window, 'cursor_mode', None)
+        if cursor is None:
+            return False
+        # Toggle on Select press when in mapping mode.
+        if name == "Select" and pressed:
+            if not cursor.active:
+                if not self._accept_input() or self.window.current_mode != self.window.MAPPING_MODE:
+                    return False
+                self._release_sticks(device)
+                cursor.activate()
+                return True
+            cursor.deactivate()
+            return True
+        if not cursor.active:
+            return False
+        # Consume releases for the toggle button.
+        if name == "Select":
+            return True
+        if name == "B" and pressed:
+            cursor.deactivate()
+            return True
+        if name in ("A", "X"):
+            if pressed:
+                cursor.press()
+            else:
+                cursor.release()
+            return True
+        # Swallow other buttons while cursor mode is active.
+        return True
+
+    def _handle_cursor_stick(self, device, stick, vector):
+        cursor = getattr(self.window, 'cursor_mode', None)
+        if cursor is None or not cursor.active:
+            return False
+        # Use left stick for cursor movement.
+        if stick == "left":
+            cursor.set_vector(*vector)
+        return True
+
     def _transition(self, device, name, pressed):
         token = (device, name)
         if pressed == (token in self.held):
@@ -368,6 +421,43 @@ class GamepadInput:
             # Manette can report another digital DOWN for each trigger
             # sample. After a reset both routes must wait for a full lift.
             if self.window.current_mode == self.window.MAPPING_MODE and name in pad.wait_for_release:
+                return
+        cursor = getattr(self.window, "cursor_mode", None)
+        if cursor is not None:
+            if name == "Select" and pressed and not cursor.active:
+                if self.window.current_mode == self.window.MAPPING_MODE and self._accept_input():
+                    self._release_sticks(device)
+                    for sname, vec in pad.stick_positions.items():
+                        if hypot(*vec) > 0.12:
+                            pad.wait_for_center.add(sname)
+                    cursor.activate()
+                return
+            if cursor.active:
+                if name == "Select" and pressed:
+                    cursor.deactivate()
+                    for sname, vec in pad.stick_positions.items():
+                        if hypot(*vec) > 0.12:
+                            pad.wait_for_center.add(sname)
+                    return
+                if name == "B" and pressed:
+                    cursor.deactivate()
+                    for sname, vec in pad.stick_positions.items():
+                        if hypot(*vec) > 0.12:
+                            pad.wait_for_center.add(sname)
+                    return
+                if name in ("A", "X"):
+                    if pressed:
+                        self.held.add(token)
+                        cursor.press()
+                    else:
+                        self.held.discard(token)
+                        cursor.release()
+                    return
+                # Swallow other gamepad input while cursor mode is active.
+                if pressed:
+                    self.held.add(token)
+                else:
+                    self.held.discard(token)
                 return
         # Multiple pads can hold the same logical binding at once. Emit its
         # release only after the last device lets go or disappears.

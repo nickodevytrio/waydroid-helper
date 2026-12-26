@@ -72,7 +72,7 @@ class AnalogStick(PanAnchorMixin, TouchControl):
                 option_labels={
                     "move": _("Movement wheel"),
                     "look": _("Camera pan"),
-                    "minimap": _("Minimap cursor"),
+                    "minimap": _("Camera panning"),
                 },
             )
         )

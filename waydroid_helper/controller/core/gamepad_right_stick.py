@@ -1,5 +1,6 @@
 """Exclusive routing of one controller's right stick during a held skill."""
 
+import time
 from collections.abc import Callable
 from math import hypot
 from typing import Protocol
@@ -10,6 +11,9 @@ from waydroid_helper.controller.core.key_system import KeyCombination
 # Once a skill has been aimed, returning the stick toward neutral must not
 # overwrite the last touch position: the cast fires where the player aimed.
 AIM_ENGAGE_THRESHOLD = 0.10
+# Brief cooldown after a skill aim so the right stick doesn't immediately
+# become a camera/minimap cursor and disrupt gameplay.
+RESUME_DELAY_S = 0.20
 
 
 class SkillAim(Protocol):
@@ -26,6 +30,7 @@ class GamepadRightStick:
         self.binding: KeyCombination | None = None
         self.wait_for_center = False
         self._aim_engaged = False
+        self._resume_after = 0.0
 
     def claim(self, skill: SkillAim, binding: KeyCombination) -> bool:
         if self.owner is not None:
@@ -49,6 +54,7 @@ class GamepadRightStick:
             return True
         if self.wait_for_center:
             self.wait_for_center = hypot(x, y) > .12
+        if self.wait_for_center or time.monotonic() < self._resume_after:
             return True
         return False
 
@@ -59,6 +65,7 @@ class GamepadRightStick:
             # Do not turn the tail of this aiming motion into a camera pan.
             # Another skill can still claim the current position immediately.
             self.wait_for_center = hypot(*self.position) > .12
+            self._resume_after = time.monotonic() + RESUME_DELAY_S
 
     def cancel_at(self, x: float, y: float) -> bool:
         if self.owner is None:
@@ -72,3 +79,4 @@ class GamepadRightStick:
         self.position = (0.0, 0.0)
         self.wait_for_center = False
         self._aim_engaged = False
+        self._resume_after = 0.0

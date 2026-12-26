@@ -37,6 +37,8 @@ BUTTON_CODES = (
     0x2C9,
 )
 BUTTON_INDICES = {code: index for index, code in enumerate(BUTTON_CODES)}
+# libmanette rewrites mapped axes to these destination codes (ABS_X, ABS_Y,
+# ABS_RX, ABS_RY). They describe the SDL slot, not the device's raw axis order.
 STICK_AXES = {0: 0, 1: 1, 3: 2, 4: 3}
 
 PLAYSTATION_BUTTON_LABELS = {
@@ -195,6 +197,8 @@ class PreviewInputs:
                 self.axes[slot] = 32767 if pressed else 0
 
     def axis(self, code, value):
+        # With a mapping, libmanette emits the SDL destination code; without
+        # one it emits the raw Linux ABS code.
         if code in STICK_AXES:
             self.axes[STICK_AXES[code]] = round(value * (32768 if value < 0 else 32767))
         elif code in (2, 5):

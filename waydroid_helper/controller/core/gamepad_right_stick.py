@@ -7,6 +7,11 @@ from typing import Protocol
 from waydroid_helper.controller.core.key_system import KeyCombination
 
 
+# Once a skill has been aimed, returning the stick toward neutral must not
+# overwrite the last touch position: the cast fires where the player aimed.
+AIM_ENGAGE_THRESHOLD = 0.10
+
+
 class SkillAim(Protocol):
     def aim_at(self, x: float, y: float) -> None: ...
     def cancel_at(self, x: float, y: float) -> None: ...
@@ -20,12 +25,14 @@ class GamepadRightStick:
         self.owner: SkillAim | None = None
         self.binding: KeyCombination | None = None
         self.wait_for_center = False
+        self._aim_engaged = False
 
     def claim(self, skill: SkillAim, binding: KeyCombination) -> bool:
         if self.owner is not None:
             return False
         self.owner = skill
         self.binding = binding
+        self._aim_engaged = False
         # End the existing Android camera/movement contact before the skill
         # puts down its finger. Keep the real vector for a pre-aimed cast.
         self.stop_normal()
@@ -34,7 +41,11 @@ class GamepadRightStick:
     def update(self, x: float, y: float) -> bool:
         self.position = (x, y)
         if self.owner is not None:
-            self.owner.aim_at(x, y)
+            if hypot(x, y) >= AIM_ENGAGE_THRESHOLD:
+                self._aim_engaged = True
+                self.owner.aim_at(x, y)
+            # Below the threshold, keep the last aimed point latched so
+            # releasing the analog before the button still casts there.
             return True
         if self.wait_for_center:
             self.wait_for_center = hypot(x, y) > .12
@@ -44,6 +55,7 @@ class GamepadRightStick:
     def release(self, skill: SkillAim) -> None:
         if self.owner is skill:
             self.owner = self.binding = None
+            self._aim_engaged = False
             # Do not turn the tail of this aiming motion into a camera pan.
             # Another skill can still claim the current position immediately.
             self.wait_for_center = hypot(*self.position) > .12
@@ -59,3 +71,4 @@ class GamepadRightStick:
             self.owner.stop_gesture()
         self.position = (0.0, 0.0)
         self.wait_for_center = False
+        self._aim_engaged = False

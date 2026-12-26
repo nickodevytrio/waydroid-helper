@@ -17,6 +17,7 @@ from waydroid_helper.util.numeric import clamp
 @Resizable(resize_strategy=ResizeStrategy.CENTER)
 class GamepadSkillCasting(TouchControl):
     MIN_WIDTH = MIN_HEIGHT = 25
+    uses_right_stick = True
     SPEC = SPECS["gamepadskillcasting"]
     WIDGET_NAME = pgettext("Controller Widgets", "Skill Casting")
     WIDGET_DESCRIPTION = _("Hold the bound button, aim with the right stick, and release the button to cast")

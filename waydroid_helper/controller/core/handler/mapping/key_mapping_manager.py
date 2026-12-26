@@ -32,6 +32,9 @@ class KeyMappingTarget(Protocol):
     @property
     def is_reentrant(self) -> bool: ...
 
+    @property
+    def uses_right_stick(self) -> bool: ...
+
     def on_key_triggered(
         self,
         key_combination: KeyCombination | None = None,
@@ -223,6 +226,15 @@ class KeyMappingManager:
                 self._triggered_mappings.discard(combo)
         return handled
 
+    def _uses_right_stick(self, combo: KeyCombination) -> bool:
+        # Only skill-style chords need exclusive aim arbitration. A plain
+        # modifier tap (e.g. L1+X on a single-click widget) has no conflict
+        # with the single-button skill sharing L1.
+        return any(
+            getattr(sub.target, "uses_right_stick", False)
+            for sub in self._key_subscriptions.get(combo, ())
+        )
+
     def _defer_combo(self, combo: KeyCombination, event: InputEvent) -> None:
         if combo in self._triggered_mappings:
             return
@@ -306,7 +318,9 @@ class KeyMappingManager:
             if not combo.get_frozen_keys() <= self._pressed_keys:
                 continue
             if any(
-                len(combo) < len(handled) and combo.is_subset_of(handled)
+                len(combo) < len(handled)
+                and combo.is_subset_of(handled)
+                and self._uses_right_stick(handled)
                 for handled in handled_combos
             ):
                 continue
@@ -320,7 +334,10 @@ class KeyMappingManager:
             return
         removed = False
         for combo in tuple(self._deferred_presses):
-            if any(combo.is_subset_of(active) for active in handled):
+            if any(
+                combo.is_subset_of(active) and self._uses_right_stick(active)
+                for active in handled
+            ):
                 del self._deferred_presses[combo]
                 removed = True
         if removed:
@@ -352,7 +369,9 @@ class KeyMappingManager:
         ]
         incomplete_longer = [
             combo for combo in chords
-            if len(combo) > 1 and not combo.get_frozen_keys() <= self._pressed_keys
+            if len(combo) > 1
+            and not combo.get_frozen_keys() <= self._pressed_keys
+            and self._uses_right_stick(combo)
         ]
         # Pressing another button in a longer chord restarts the arbitration
         # window for its pending subsets, so a three-button chord does not
@@ -363,7 +382,9 @@ class KeyMappingManager:
             # A completed chord owns the gesture: do not also start its
             # single-button or shorter-chord subsets from the same press.
             if any(
-                len(combo) < len(handled) and combo.is_subset_of(handled)
+                len(combo) < len(handled)
+                and combo.is_subset_of(handled)
+                and self._uses_right_stick(handled)
                 for handled in handled_combos
             ):
                 continue

@@ -49,8 +49,12 @@ class GamepadRightStick:
             if hypot(x, y) >= AIM_ENGAGE_THRESHOLD:
                 self._aim_engaged = True
                 self.owner.aim_at(x, y)
-            # Below the threshold, keep the last aimed point latched so
-            # releasing the analog before the button still casts there.
+            elif self._aim_engaged:
+                # Stick returned to neutral after aiming. Let the owner decide:
+                # cast-on-stick-release will cast; otherwise keep last aim latched.
+                aim_neutral = getattr(self.owner, "aim_neutral", None)
+                if aim_neutral is not None:
+                    aim_neutral()
             return True
         if self.wait_for_center:
             self.wait_for_center = hypot(x, y) > .12

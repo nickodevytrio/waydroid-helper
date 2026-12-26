@@ -8,6 +8,7 @@ from waydroid_helper.controller.android.input import AMotionEventAction as Motio
 from waydroid_helper.controller.core.handler.event_handlers import InputEventType
 from waydroid_helper.controller.widgets.base import control_art as art
 from waydroid_helper.controller.widgets.base.touch_control import TouchControl
+from waydroid_helper.controller.widgets.config import create_slider_config, create_switch_config
 from waydroid_helper.controller.widgets.decorators import Editable, Resizable
 from waydroid_helper.controller.widgets.decorators.resize_geometry import ResizeStrategy
 from waydroid_helper.util.numeric import clamp
@@ -26,6 +27,27 @@ class GamepadSkillCasting(TouchControl):
         diameter = min(width, height)
         super().__init__(x, y, diameter, diameter, **kwargs)
         self.stick = None
+        self.add_config_item(
+            create_slider_config("sensitivity", _("Aim sensitivity (%)"), 100, 25, 200)
+        )
+        self.add_config_item(
+            create_slider_config(
+                "aim_curve",
+                _("Aim curve"),
+                100,
+                30,
+                300,
+                5,
+                description=_("100 = linear. Higher = more precision near center, faster at edge."),
+            )
+        )
+        self.add_config_item(
+            create_switch_config(
+                "cast_on_stick_release",
+                _("Cast when stick returns to center"),
+                False,
+            )
+        )
 
     @property
     def radius(self):
@@ -64,9 +86,21 @@ class GamepadSkillCasting(TouchControl):
         # Manette reports square axis bounds. Preserve partial deflection and
         # project only the corners onto the skill circle. Center is a valid
         # aiming position and must keep the Android finger down.
-        scale = self.radius / max(1, hypot(x, y))
+        length = hypot(x, y)
+        if length <= 0:
+            return
+        norm = min(1.0, length)
+        curve = max(0.1, float(self.get_config_value("aim_curve") or 100) / 100.0)
+        sensitivity = float(self.get_config_value("sensitivity") or 100) / 100.0
+        curved = clamp((norm ** curve) * sensitivity, 0.0, 1.0)
+        base = self.radius / max(1.0, length)
+        scale = base * (curved / norm)
         cx, cy = self.center
         self.touch(0, Motion.MOVE, cx + x * scale, cy + y * scale, replaceable=True)
+
+    def aim_neutral(self):
+        if self.get_config_value("cast_on_stick_release") and self.stick is not None:
+            self.stop_gesture()
 
     def cancel_at(self, x, y):
         # Games decide whether to cast or cancel from the final position of

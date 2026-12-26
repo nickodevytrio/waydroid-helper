@@ -85,7 +85,7 @@ class CursorOverlay(Gtk.Widget):
         if not self.session.active:
             return
         x, y = self.session.position
-        size = 18.0
+        size = 26.0
         radius = size / 2
         bounds = Graphene.Rect().init(x - radius, y - radius, size, size)
         corner = Graphene.Size().init(radius, radius)
@@ -93,25 +93,40 @@ class CursorOverlay(Gtk.Widget):
         outline.init(bounds, corner, corner, corner, corner)
 
         border = Gdk.RGBA()
-        border.parse("rgba(0,0,0,0.75)")
+        border.parse("rgba(0,0,0,0.95)")
         fill = Gdk.RGBA()
-        fill.parse("rgba(80,220,255,0.35)")
-        white = Gdk.RGBA()
-        white.parse("rgba(255,255,255,0.92)")
+        fill.parse("rgba(255,255,255,0.22)")
+        accent = Gdk.RGBA()
+        accent.parse("rgba(0,255,180,0.98)")
 
-        snapshot.append_border(outline, [2.0, 2.0, 2.0, 2.0], [border, border, border, border])
+        snapshot.append_border(outline, [3.0, 3.0, 3.0, 3.0], [border, border, border, border])
         snapshot.push_rounded_clip(outline)
         snapshot.append_color(fill, bounds)
         snapshot.pop()
-        snapshot.append_border(outline, [1.0, 1.0, 1.0, 1.0], [white, white, white, white])
+        snapshot.append_border(outline, [2.0, 2.0, 2.0, 2.0], [accent, accent, accent, accent])
 
-        dot_r = 2.0
+        # crosshair lines
+        line_w = 2.0
+        arm = 7.0
+        gap = 4.0
+        for rx0, ry0, rw, rh in (
+            (x - arm - gap, y - line_w / 2, arm, line_w),
+            (x + gap, y - line_w / 2, arm, line_w),
+            (x - line_w / 2, y - arm - gap, line_w, arm),
+            (x - line_w / 2, y + gap, line_w, arm),
+        ):
+            r = Graphene.Rect().init(rx0, ry0, rw, rh)
+            line_fill = Gdk.RGBA()
+            line_fill.parse("rgba(0,255,180,0.98)")
+            snapshot.append_color(line_fill, r)
+
+        dot_r = 2.5
         dot_bounds = Graphene.Rect().init(x - dot_r, y - dot_r, dot_r * 2, dot_r * 2)
         dot_corner = Graphene.Size().init(dot_r, dot_r)
         dot = Gsk.RoundedRect()
         dot.init(dot_bounds, dot_corner, dot_corner, dot_corner, dot_corner)
         dot_color = Gdk.RGBA()
-        dot_color.parse("rgba(80,220,255,0.95)")
+        dot_color.parse("rgba(255,70,70,0.98)")
         snapshot.push_rounded_clip(dot)
         snapshot.append_color(dot_color, dot_bounds)
         snapshot.pop()

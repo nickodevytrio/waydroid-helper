@@ -21,7 +21,6 @@ class CursorModeSession:
     single touch contact for tap/drag/scroll interactions.
     """
 
-    SPEED_PX_PER_SEC = 900.0
     TICK_MS = 16
 
     def __init__(self, event_bus: EventBus, pointer_id_manager, screen_geometry, on_changed: Callable[[], None] | None = None):
@@ -32,6 +31,7 @@ class CursorModeSession:
         self.active = False
         self.x = 0.0
         self.y = 0.0
+        self.speed = 1400.0
         self._vector = (0.0, 0.0)
         self._timer = 0
         self._last_tick = 0.0
@@ -120,8 +120,8 @@ class CursorModeSession:
         dx, dy = self._vector
         if dx or dy:
             w, h = self.screen_geometry.get_host_resolution()
-            self.x = min(max(0.0, self.x + dx * self.SPEED_PX_PER_SEC * dt), max(0.0, w - 1))
-            self.y = min(max(0.0, self.y + dy * self.SPEED_PX_PER_SEC * dt), max(0.0, h - 1))
+            self.x = min(max(0.0, self.x + dx * self.speed * dt), max(0.0, w - 1))
+            self.y = min(max(0.0, self.y + dy * self.speed * dt), max(0.0, h - 1))
             if self._pointer_down:
                 self._emit(Motion.MOVE)
             self._notify()

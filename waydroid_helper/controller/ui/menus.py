@@ -67,6 +67,7 @@ class ContextMenuManager:
         self._popover: "Gtk.Popover | None" = None
         self._flow_box: "Gtk.FlowBox | None" = None
         self._tool_flow: "Gtk.FlowBox | None" = None
+        self._cursor_speed_spin = None
 
     def show_widget_creation_menu(
         self, x: int, y: int, widget_factory: WidgetFactory
@@ -92,13 +93,34 @@ class ContextMenuManager:
         scrolled, self._flow_box = control_menu_grid()
         main_box.append(scrolled)
 
-        if self.parent_window.embedded:
-            return popover
-
         separator = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
         separator.set_margin_top(4)
         separator.set_margin_bottom(4)
         main_box.append(separator)
+
+        cursor_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        cursor_box.set_margin_top(4)
+        cursor_box.set_margin_bottom(4)
+        cursor_box.set_margin_start(8)
+        cursor_box.set_margin_end(8)
+        main_box.append(cursor_box)
+        cursor_label = Gtk.Label(label=_("Cursor speed"))
+        cursor_label.set_xalign(0)
+        cursor_label.set_hexpand(True)
+        cursor_box.append(cursor_label)
+        adj = Gtk.Adjustment(value=1400, lower=200, upper=4000, step_increment=50, page_increment=200)
+        self._cursor_speed_spin = Gtk.SpinButton(adjustment=adj, climb_rate=1, digits=0)
+        self._cursor_speed_spin.set_numeric(True)
+        self._cursor_speed_spin.connect("value-changed", self._on_cursor_speed_changed)
+        cursor_box.append(self._cursor_speed_spin)
+
+        if self.parent_window.embedded:
+            return popover
+
+        separator2 = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        separator2.set_margin_top(4)
+        separator2.set_margin_bottom(4)
+        main_box.append(separator2)
 
         tool_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         tool_box.set_margin_top(4)
@@ -138,6 +160,14 @@ class ContextMenuManager:
         self._populate_widget_buttons(x, y, widget_factory)
         if not self.parent_window.embedded:
             self._populate_tool_buttons(widget_factory)
+        cursor = getattr(self.parent_window, "cursor_mode", None)
+        if self._cursor_speed_spin is not None and cursor is not None:
+            self._cursor_speed_spin.set_value(float(getattr(cursor, "speed", 1200)))
+
+    def _on_cursor_speed_changed(self, spin):
+        cursor = getattr(self.parent_window, "cursor_mode", None)
+        if cursor is not None:
+            cursor.speed = float(spin.get_value())
 
     def _populate_widget_buttons(
         self, x: int, y: int, widget_factory: WidgetFactory

@@ -86,24 +86,34 @@ class CursorOverlay(Gtk.Widget):
             return
         x, y = self.session.position
         size = 18.0
-        rect = Graphene.Rect().alloc()
-        rect.init(x - size / 2, y - size / 2, size, size)
-        rounded = Gsk.RoundedRect()
-        rounded.init_from_rect(rect, size / 2)
-        color = Gdk.RGBA()
-        color.parse("rgba(255,255,255,0.92)")
-        border_color = Gdk.RGBA()
-        border_color.parse("rgba(0,0,0,0.75)")
-        snapshot.append_border(rounded, [2.0, 2.0, 2.0, 2.0], [border_color, border_color, border_color, border_color])
-        snapshot.append_border(rounded, [1.0, 1.0, 1.0, 1.0], [color, color, color, color])
-        dot = Graphene.Rect().alloc()
-        dot.init(x - 2, y - 2, 4, 4)
-        dot_round = Gsk.RoundedRect()
-        dot_round.init_from_rect(dot, 2)
+        radius = size / 2
+        bounds = Graphene.Rect().init(x - radius, y - radius, size, size)
+        corner = Graphene.Size().init(radius, radius)
+        outline = Gsk.RoundedRect()
+        outline.init(bounds, corner, corner, corner, corner)
+
+        border = Gdk.RGBA()
+        border.parse("rgba(0,0,0,0.75)")
         fill = Gdk.RGBA()
-        fill.parse("rgba(80,220,255,0.95)")
-        snapshot.push_rounded_clip(dot_round)
-        snapshot.append_color(fill, dot)
+        fill.parse("rgba(80,220,255,0.35)")
+        white = Gdk.RGBA()
+        white.parse("rgba(255,255,255,0.92)")
+
+        snapshot.append_border(outline, [2.0, 2.0, 2.0, 2.0], [border, border, border, border])
+        snapshot.push_rounded_clip(outline)
+        snapshot.append_color(fill, bounds)
+        snapshot.pop()
+        snapshot.append_border(outline, [1.0, 1.0, 1.0, 1.0], [white, white, white, white])
+
+        dot_r = 2.0
+        dot_bounds = Graphene.Rect().init(x - dot_r, y - dot_r, dot_r * 2, dot_r * 2)
+        dot_corner = Graphene.Size().init(dot_r, dot_r)
+        dot = Gsk.RoundedRect()
+        dot.init(dot_bounds, dot_corner, dot_corner, dot_corner, dot_corner)
+        dot_color = Gdk.RGBA()
+        dot_color.parse("rgba(80,220,255,0.95)")
+        snapshot.push_rounded_clip(dot)
+        snapshot.append_color(dot_color, dot_bounds)
         snapshot.pop()
 
 

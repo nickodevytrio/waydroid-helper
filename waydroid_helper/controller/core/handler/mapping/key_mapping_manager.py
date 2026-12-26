@@ -318,9 +318,7 @@ class KeyMappingManager:
             if not combo.get_frozen_keys() <= self._pressed_keys:
                 continue
             if any(
-                len(combo) < len(handled)
-                and combo.is_subset_of(handled)
-                and self._uses_right_stick(handled)
+                len(combo) < len(handled) and combo.is_subset_of(handled)
                 for handled in handled_combos
             ):
                 continue
@@ -334,10 +332,7 @@ class KeyMappingManager:
             return
         removed = False
         for combo in tuple(self._deferred_presses):
-            if any(
-                combo.is_subset_of(active) and self._uses_right_stick(active)
-                for active in handled
-            ):
+            if any(combo.is_subset_of(active) for active in handled):
                 del self._deferred_presses[combo]
                 removed = True
         if removed:
@@ -382,9 +377,7 @@ class KeyMappingManager:
             # A completed chord owns the gesture: do not also start its
             # single-button or shorter-chord subsets from the same press.
             if any(
-                len(combo) < len(handled)
-                and combo.is_subset_of(handled)
-                and self._uses_right_stick(handled)
+                len(combo) < len(handled) and combo.is_subset_of(handled)
                 for handled in handled_combos
             ):
                 continue

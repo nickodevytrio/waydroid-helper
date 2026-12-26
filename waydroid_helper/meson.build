@@ -142,6 +142,7 @@ module_files = {
         'camera_pan.py',
         'constants.py',
         'control_msg.py',
+        'cursor_mode.py',
         'event_bus.py',
         'gamepad_right_stick.py',
         'key_system.py',

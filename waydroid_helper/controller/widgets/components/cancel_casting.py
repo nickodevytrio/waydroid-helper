@@ -41,4 +41,9 @@ class GamepadCancelCasting(CastCancelButton):
         if (not self.mapping_mode or not event or event.event_type != InputEventType.KEY_PRESS
                 or not event.right_stick or not key_combination or event.key not in key_combination):
             return False
-        return event.right_stick.cancel_at(self.center_x, self.center_y)
+        if event.right_stick.cancel_at(self.center_x, self.center_y):
+            return True
+        # No active skill aim: broadcast cancel so camera/minimap widgets can
+        # use the same key to recenter or click the center point.
+        self.event_bus.emit(Event(EventType.CANCEL_CASTING, self, self.center))
+        return True

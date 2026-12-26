@@ -67,9 +67,13 @@ class AnalogStick(PanAnchorMixin, TouchControl):
             create_dropdown_config(
                 "action",
                 _("Action"),
-                ["move", "look"],
+                ["move", "look", "minimap"],
                 value=self.DEFAULT_ACTION,
-                option_labels={"move": _("Movement wheel"), "look": _("Camera pan")},
+                option_labels={
+                    "move": _("Movement wheel"),
+                    "look": _("Camera pan"),
+                    "minimap": _("Minimap cursor"),
+                },
             )
         )
         self.add_config_item(
@@ -100,6 +104,7 @@ class AnalogStick(PanAnchorMixin, TouchControl):
         self.vector = (0.0, 0.0)
         self.timer = 0
         self._pan_followup_timer = 0
+        self._wait_for_center = False
         self._pan_session = CameraPanSession(
             emit_down=self._emit_pan_down,
             emit_move=self._emit_pan_move,
@@ -124,9 +129,37 @@ class AnalogStick(PanAnchorMixin, TouchControl):
             self._on_control_disconnected,
             subscriber=self,
         )
+        self.event_bus.subscribe(
+            EventType.CANCEL_CASTING,
+            self._on_cancel_casting,
+            subscriber=self,
+        )
 
     def _is_look_mode(self):
         return self.get_config_value("action") == "look"
+
+    def _is_minimap_mode(self):
+        return self.get_config_value("action") == "minimap"
+
+    def _minimap_move(self, x, y):
+        # Point the virtual finger at an absolute spot in the widget box,
+        # directly from the stick vector. No fixed pivot or delta accumulator:
+        # the game can read the touched minimap position on DOWN and follow
+        # subsequent absolute MOVEs until the stick returns to neutral.
+        length = math.hypot(x, y)
+        if length > 1.0:
+            x, y = x / length, y / length
+        cx, cy = self.center
+        tx = cx + x * self.width / 2
+        ty = cy + y * self.height / 2
+        tx = max(self.x, min(self.x + self.width, tx))
+        ty = max(self.y, min(self.y + self.height, ty))
+        if 0 not in self.contacts:
+            if not self.touch(0, Motion.DOWN, tx, ty):
+                return False
+        else:
+            self.touch(0, Motion.MOVE, tx, ty, replaceable=True)
+        return True
 
     def _on_pan_config_changed(self, key, value, restoring):
         if key == "action" and not restoring:
@@ -134,6 +167,26 @@ class AnalogStick(PanAnchorMixin, TouchControl):
         self._sync_pan_config()
         if key == "action":
             self.queue_draw()
+
+    def _on_cancel_casting(self, event):
+        if not self.mapping_mode:
+            return
+        if not (self._is_look_mode() or self._is_minimap_mode()):
+            return
+        self._tap_center()
+
+    def _tap_center(self):
+        # Cancel the active touch, then click the center point once.
+        was_active = self.device is not None or bool(self.contacts)
+        self.stop_gesture()
+        cx, cy = self.center
+        cx = max(self.x, min(self.x + self.width, cx))
+        cy = max(self.y, min(self.y + self.height, cy))
+        if self.touch(0, Motion.DOWN, cx, cy):
+            self.touch(0, Motion.UP, cx, cy)
+        # If the stick was being held, don't resume until it returns to center.
+        if was_active:
+            self._wait_for_center = True
 
     def _sync_pan_config(self):
         look = self._is_look_mode()
@@ -305,6 +358,7 @@ class AnalogStick(PanAnchorMixin, TouchControl):
         self._cancel_pan_followup()
         self._pan_session.on_disconnect()
         self.device = None
+        self._wait_for_center = False
         if self.contacts:
             self.contacts.clear()
             self.pointer_id_manager.release((self, 0))
@@ -317,9 +371,20 @@ class AnalogStick(PanAnchorMixin, TouchControl):
             return
         length = math.hypot(x, y)
         deadzone = self.get_config_value("deadzone") / 100
+        if self._wait_for_center:
+            if length > 0.12:
+                return
+            self._wait_for_center = False
         if length <= deadzone:
             if self.device is not None:
                 self.stop_gesture()
+            return
+
+        if self._is_minimap_mode():
+            if not self._minimap_move(x, y):
+                self.device = None
+                return
+            self.device = device
             return
 
         # Apply a radial dead zone and rescale the remaining travel. This keeps

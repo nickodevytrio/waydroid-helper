@@ -99,6 +99,10 @@
     <key name="default-handler-mouse-hover" type="b">
       <default>false</default>
     </key>
+    <key name="cursor-speed" type="i">
+      <default>1400</default>
+      <range min="200" max="4000"/>
+    </key>
   </schema>
   <schema id="com.jaoushingan.WaydroidHelper.Gamepad">
     <key name="name" type="s"><default>''</default></key>

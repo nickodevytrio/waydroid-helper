@@ -314,6 +314,14 @@ class MappingWindow(Adw.Window):
             screen_geometry=self.screen_geometry,
             on_changed=self._on_cursor_mode_changed,
         )
+        self.config._settings.bind(
+            "cursor-speed", self.config.cursor, "speed", Gio.SettingsBindFlags.GET
+        )
+        self.cursor_mode.speed = float(self.config.cursor.speed)
+        self.config.cursor.connect(
+            "notify::speed",
+            lambda *_: setattr(self.cursor_mode, "speed", float(self.config.cursor.speed)),
+        )
         self.cursor_overlay = CursorOverlay(self.cursor_mode)
         self.cursor_overlay.set_can_target(False)
         overlay.add_overlay(self.cursor_overlay)

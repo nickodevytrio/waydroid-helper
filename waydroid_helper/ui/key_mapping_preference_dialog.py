@@ -91,6 +91,20 @@ class KeyMappingPreferenceDialog(Dialog):
         add_mapper_input_rows(input_group, self.config.default_handler)
         preferences_page.add(input_group)
 
+        cursor_group = Adw.PreferencesGroup(
+            title=_("Gamepad Cursor"),
+            description=_("Virtual cursor controlled by gamepad in mapping mode"),
+        )
+        cursor_row = Adw.ActionRow.new()
+        cursor_row.set_title(_("Cursor speed"))
+        cursor_row.set_subtitle(_("Pixels per second (200-4000)"))
+        self.cursor_speed_spin = Gtk.SpinButton.new_with_range(200, 4000, 50)
+        self.cursor_speed_spin.set_valign(Gtk.Align.CENTER)
+        self.cursor_speed_spin.set_numeric(True)
+        cursor_row.add_suffix(self.cursor_speed_spin)
+        cursor_group.add(cursor_row)
+        preferences_page.add(cursor_group)
+
         # Cage 设置组
         cage_group = self._create_cage_group()
         preferences_page.add(cage_group)
@@ -463,6 +477,13 @@ class KeyMappingPreferenceDialog(Dialog):
             "confine_pointer",
             self.confine_pointer_switch,
             "active",
+            GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.BIDIRECTIONAL,
+        )
+
+        self.config.cursor.bind_property(
+            "speed",
+            self.cursor_speed_spin,
+            "value",
             GObject.BindingFlags.SYNC_CREATE | GObject.BindingFlags.BIDIRECTIONAL,
         )
 

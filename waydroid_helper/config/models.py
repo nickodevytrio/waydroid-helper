@@ -32,6 +32,11 @@ class DefaultHandlerConfig(GObject.Object):
     mouse_hover = GObject.Property(type=bool, default=False)
 
 
+class CursorConfig(GObject.Object):
+
+    speed = GObject.Property(type=int, default=1400)
+
+
 @dataclass(frozen=True)
 class SettingsBinding:
     """Declarative mapping between a GObject property and one GSettings key."""
@@ -72,14 +77,19 @@ class RootConfig(GObject.Object):
         ),
         SettingsBinding("mouse_hover", "default-handler-mouse-hover", "b"),
     )
+    CURSOR_SETTINGS = (
+        SettingsBinding("speed", "cursor-speed", "i"),
+    )
     def _settings_groups(self):
         # The names are keys in the legacy JSON format, independent of the
         # Python attributes that own the current GObject settings.
         yield "cage", self.cage, self.CAGE_SETTINGS
         yield "default_handler", self.default_handler, self.DEFAULT_HANDLER_SETTINGS
+        yield "cursor", self.cursor, self.CURSOR_SETTINGS
 
     cage = GObject.Property(type=object)
     default_handler = GObject.Property(type=object)
+    cursor = GObject.Property(type=object)
     
     def __init__(
         self,
@@ -92,6 +102,7 @@ class RootConfig(GObject.Object):
         self._legacy_file_manager = legacy_file_manager
         self.cage = CageConfig()
         self.default_handler = DefaultHandlerConfig()
+        self.cursor = CursorConfig()
         self.load_from_settings()
 
         if migrate_legacy:

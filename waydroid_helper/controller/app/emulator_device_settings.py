@@ -7,11 +7,14 @@ from gi.repository import Adw, Gtk
 from waydroid_helper.build_features import GAMEPAD
 from waydroid_helper.compat_widget import Dialog, ToolbarView
 from waydroid_helper.controller.app.emulator_display import DisplaySettingsPage
+from waydroid_helper.controller.app.emulator_preferences import ShortcutRow
+from waydroid_helper.controller.shortcuts import Shortcut, XTMAPPER_SHORTCUTS
 from waydroid_helper.ui.mapper_input_rows import add_mapper_input_rows
+from waydroid_helper.util import connect_weakly
 
 
 class InputSettingsPage(Adw.PreferencesPage):
-    def __init__(self, settings, mapper, defaults):
+    def __init__(self, settings, mapper, defaults, shortcuts):
         super().__init__()
         self.mapper = mapper
         group = Adw.PreferencesGroup()
@@ -31,7 +34,6 @@ class InputSettingsPage(Adw.PreferencesPage):
         group.add(self.choice)
         self.open = Adw.ActionRow(
             title=_("Open XtMapper"),
-            subtitle=_("To edit controls here, open a game and press F1."),
             activatable=True,
         )
         self.open.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
@@ -42,8 +44,31 @@ class InputSettingsPage(Adw.PreferencesPage):
         self.helper_input.add(self._passthrough_row(settings))
         add_mapper_input_rows(self.helper_input, defaults)
         self.add(self.helper_input)
+
+        commands = Adw.PreferencesGroup(title=_("Window shortcuts"))
+        self.add(commands)
+        self.reset_shortcuts = Gtk.Button(label=_("Reset to defaults"))
+        self.reset_shortcuts.add_css_class("flat")
+        self.reset_shortcuts.connect("clicked", lambda *_: shortcuts.reset())
+        commands.set_header_suffix(self.reset_shortcuts)
+        self.shortcut_rows = {
+            action: ShortcutRow(action.title, shortcuts, action, shortcuts.assign)
+            for action in shortcuts.actions
+        }
+        for row in self.shortcut_rows.values():
+            commands.add(row)
+        connect_weakly(shortcuts, "changed", self._update_shortcuts)
+        self._update_shortcuts(shortcuts)
         self.choice.connect("notify::selected", self._selected)
         self.sync()
+
+    def _update_shortcuts(self, shortcuts):
+        self.open.set_subtitle(
+            _("To edit controls here, open a game and press %s.") % shortcuts.label(Shortcut.EDIT)
+        )
+        self.reset_shortcuts.set_sensitive(
+            any(shortcuts.bindings[action] != action.default for action in shortcuts.actions)
+        )
 
     @staticmethod
     def _passthrough_row(settings) -> Adw.ActionRow:
@@ -52,9 +77,8 @@ class InputSettingsPage(Adw.PreferencesPage):
         passthrough = Adw.ActionRow(
             title=_("Pass through unmapped keys and mouse events"),
             subtitle=_(
-                "Send unbound keys, mouse clicks and scrolling directly to Waydroid through "
-                "Wayland. Mappings and shortcuts still take priority. Input recording temporarily "
-                "uses scrcpy."
+                "Send unbound input through Wayland. Profiles with bindings use scrcpy for left "
+                "clicks so dragging and mapped touches work together. Recording also uses scrcpy."
             ),
             activatable_widget=switch,
         )
@@ -76,6 +100,8 @@ class InputSettingsPage(Adw.PreferencesPage):
         available = mapper.available
         self.choice.set_sensitive(available)
         self.helper_input.set_visible(not mapper.active)
+        for action, row in self.shortcut_rows.items():
+            row.set_sensitive(not mapper.active or action in XTMAPPER_SHORTCUTS)
         self.open.set_visible(mapper.active)
         self.open.set_sensitive(available)
 
@@ -111,7 +137,9 @@ class DeviceSettings(Dialog):
 
         self.stack = Adw.ViewStack()
         self.display = DisplaySettingsPage(preferences, self._restart)
-        self.input = InputSettingsPage(preferences, parent.xtmapper, parent.config.default_handler)
+        self.input = InputSettingsPage(
+            preferences, parent.xtmapper, parent.config.mapper_input, parent.shortcuts
+        )
         self._handler = preferences.connect("changed::emulator-display-mode", self.display.settings_changed)
         theme = Gtk.IconTheme.get_for_display(self.get_display())
         for child, name, title, symbolic, fallback in (

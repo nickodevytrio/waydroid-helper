@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from gi.repository import GLib
+
 from waydroid_helper.controller.core.key_system import Key, KeyCombination
 from waydroid_helper.util.log import logger
+
+# Wait briefly so a longer gamepad chord can claim a shared button.
+GAMEPAD_CHORD_WINDOW_MS = 60
 
 if TYPE_CHECKING:
     from waydroid_helper.controller.core.gamepad_right_stick import GamepadRightStick
@@ -56,6 +62,8 @@ class KeyMappingManager:
         self._sources: dict[object, Key] = {}
         self._held: dict[Key, _Press] = {}
         self._active: dict[tuple[BaseWidget, str], _Action] = {}
+        self._pending_single: dict[object, tuple[_Binding, Key, GamepadRightStick | None, float]] = {}
+        self._pending_timer: int | None = None
 
     def compile(self, controls: Iterable[BaseWidget]) -> None:
         """Build once when a layout becomes active, never during a key swap."""
@@ -104,6 +112,49 @@ class KeyMappingManager:
         if ordered and None in ordered:
             yield ordered[None]
 
+    def _has_pending_right_stick_chord(self, held_key: Key) -> bool:
+        for _trigger, ordered in self._by_trigger.items():
+            binding = ordered.get(held_key.logical)
+            if binding is not None and getattr(binding.target, "uses_right_stick", False):
+                return True
+        return False
+
+    def _schedule_pending(self) -> None:
+        if self._pending_timer is not None:
+            GLib.source_remove(self._pending_timer)
+            self._pending_timer = None
+        if not self._pending_single:
+            return
+        earliest = min(deadline for *_rest, deadline in self._pending_single.values())
+        delay_ms = max(1, int((earliest - time.monotonic()) * 1000 + 0.999))
+        self._pending_timer = GLib.timeout_add(delay_ms, self._flush_pending)
+
+    def _flush_pending(self) -> bool:
+        self._pending_timer = None
+        now = time.monotonic()
+        due = [(source, payload) for source, payload in self._pending_single.items() if payload[3] <= now]
+        for source, (binding, key, right_stick, _deadline) in due:
+            self._pending_single.pop(source, None)
+            press = self._held.get(key)
+            if press is None:
+                continue
+            if press.bindings:
+                continue
+            started = self._start(binding, key, right_stick)
+            if started is None:
+                press.consumed = True
+                continue
+            if not started:
+                continue
+            press.consumed = True
+            press.bindings.append(binding)
+        self._schedule_pending()
+        return GLib.SOURCE_REMOVE
+
+    def _cancel_pending_for_source(self, source: object) -> None:
+        if self._pending_single.pop(source, None) is not None:
+            self._schedule_pending()
+
     def press(
         self,
         key: Key,
@@ -132,6 +183,14 @@ class KeyMappingManager:
         for binding in self._candidates(key):
             if press.bindings and not binding.combo.legacy:
                 break
+            if (binding.combo.held is None and not binding.combo.legacy
+                    and key.logical in self._prefixes
+                    and getattr(binding.target, "uses_right_stick", False)
+                    and self._has_pending_right_stick_chord(key)):
+                self._pending_single[source] = (binding, key, right_stick, time.monotonic() + GAMEPAD_CHORD_WINDOW_MS / 1000)
+                self._schedule_pending()
+                press.consumed = True
+                continue
             started = self._start(binding, key, right_stick)
             if started is None:
                 # An action that failed mid-gesture must not also send the
@@ -147,6 +206,10 @@ class KeyMappingManager:
                     self._held[member].bindings.append(binding)
             else:
                 press.bindings.append(binding)
+            if binding.combo.held is not None and not binding.combo.legacy:
+                for src, held_key in list(self._sources.items()):
+                    if held_key == binding.combo.held:
+                        self._cancel_pending_for_source(src)
             if not binding.combo.legacy or key.is_wheel:
                 break
             # Old layouts can intentionally send a key to several targets.
@@ -172,6 +235,18 @@ class KeyMappingManager:
         return False
 
     def release(self, source: object) -> None:
+        pending = self._pending_single.pop(source, None)
+        if pending is not None:
+            self._schedule_pending()
+            binding, pkey, right_stick, _deadline = pending
+            press = self._held.get(pkey)
+            if press is not None and not press.bindings:
+                started = self._start(binding, pkey, right_stick)
+                if started is True:
+                    press.consumed = True
+                    press.bindings.append(binding)
+                elif started is None:
+                    press.consumed = True
         key = self._sources.pop(source, None)
         if key is None:
             return
@@ -201,6 +276,10 @@ class KeyMappingManager:
     def cancel(self) -> None:
         # The window stops all gestures, including toggles and timed gestures
         # that outlive their keys. Cancellation must not run release macros.
+        if self._pending_timer is not None:
+            GLib.source_remove(self._pending_timer)
+            self._pending_timer = None
+        self._pending_single.clear()
         self._sources.clear()
         self._held.clear()
         self._active.clear()

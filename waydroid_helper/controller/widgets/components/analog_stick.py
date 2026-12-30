@@ -92,17 +92,6 @@ class AnalogStick(PanControl):
         self.timer = 0
         self._pan_followup_timer = 0
         self._wait_for_center = False
-        self._pan_session = CameraPanSession(
-            emit_down=self._emit_pan_down,
-            emit_move=self._emit_pan_move,
-            emit_up=self._emit_pan_up,
-            release_local_pointer=self._release_pan_pointer,
-            on_reset_up_sent=self._schedule_reset_after_up_flush,
-            batch_interval_s=0.016,
-            reset_delay_ms=0.0,
-            recenter=True,
-        )
-        self._setup_pan_anchor(self._pan_session, self._cancel_pan_followup)
         self.add_config_change_callback("action", self._on_pan_config_changed)
         self.add_config_change_callback("recenter", self._on_pan_config_changed)
         self.add_config_change_callback("reset_delay_ms", self._on_pan_config_changed)
@@ -132,26 +121,6 @@ class AnalogStick(PanControl):
         if key == "action":
             self.queue_draw()
 
-    def _on_cancel_casting(self, event):
-        if not self.mapping_mode:
-            return
-        if not self._is_look_mode():
-            return
-        self._tap_center()
-
-    def _tap_center(self):
-        # Cancel the active touch, then click the center point once.
-        was_active = self.device is not None or bool(self.contacts)
-        self.stop_gesture()
-        cx, cy = self.center
-        cx = max(self.x, min(self.x + self.width, cx))
-        cy = max(self.y, min(self.y + self.height, cy))
-        if self.touch(0, Motion.DOWN, cx, cy):
-            self.touch(0, Motion.UP, cx, cy)
-        # If the stick was being held, don't resume until it returns to center.
-        if was_active:
-            self._wait_for_center = True
-
     def _sync_pan_config(self):
         look = self._is_look_mode()
         recenter = bool(self.get_config_value("recenter"))
@@ -167,6 +136,19 @@ class AnalogStick(PanControl):
             else (self.MIN_WIDTH, self.MIN_HEIGHT)
         )
         self.config_manager.set_sensitive("reset_delay_ms", look and recenter)
+
+    def _on_cancel_casting(self, event):
+        if not self.mapping_mode or not self._is_look_mode():
+            return
+        was_active = self.device is not None or bool(self.contacts) or self.timer != 0
+        self.stop_gesture()
+        cx, cy = self.center
+        cx = max(self.x, min(self.x + self.width, cx))
+        cy = max(self.y, min(self.y + self.height, cy))
+        if self.touch(0, Motion.DOWN, cx, cy):
+            self.touch(0, Motion.UP, cx, cy)
+        if was_active:
+            self._wait_for_center = True
 
     @property
     def center(self):
@@ -265,7 +247,6 @@ class AnalogStick(PanControl):
         self._cancel_pan_followup()
         self._pan_session.on_disconnect()
         self.device = None
-        self._wait_for_center = False
         if self.contacts:
             self.contacts.clear()
             self.pointer_id_manager.release((self, 0))
@@ -278,13 +259,12 @@ class AnalogStick(PanControl):
             return
         length = math.hypot(x, y)
         deadzone = self.get_config_value("deadzone") / 100
-        if self._wait_for_center:
-            if length > 0.12:
-                return
-            self._wait_for_center = False
         if length <= deadzone:
+            self._wait_for_center = False
             if self.device is not None:
                 self.stop_gesture()
+            return
+        if self._wait_for_center:
             return
 
         # Apply a radial dead zone and rescale the remaining travel. This keeps

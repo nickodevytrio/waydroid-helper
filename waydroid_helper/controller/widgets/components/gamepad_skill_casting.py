@@ -3,24 +3,33 @@
 from gettext import gettext as _, pgettext
 from math import hypot
 
+from gi.repository import Gio
+
 from waydroid_helper.controller.widgets.spec import SPECS
 from waydroid_helper.controller.android.input import AMotionEventAction as Motion
 from waydroid_helper.controller.core.key_mapping import Activation
 from waydroid_helper.controller.widgets.base import control_art as art
 from waydroid_helper.controller.widgets.base.touch_control import TouchControl
+from waydroid_helper.util.host import APP_ID
 from waydroid_helper.util.numeric import clamp
 
 
 class GamepadSkillCasting(TouchControl):
+    # A released physical stick returns to (0, 0). Keep the last useful aim
+    # point while the skill button is still held instead of pulling the
+    # virtual skill finger back to the widget centre.
     MIN_WIDTH = MIN_HEIGHT = 25
     SPEC = SPECS["gamepadskillcasting"]
     WIDGET_NAME = pgettext("Controller Widgets", "Skill Casting")
-    WIDGET_DESCRIPTION = _("Hold the bound button, aim with the right stick, and release the button to cast")
+    WIDGET_DESCRIPTION = _(
+        "Hold the bound button, aim with the right stick, and release the button to cast. A bright outline shows when a skill is being aimed."
+    )
 
     def __init__(self, x=0, y=0, width=150, height=150, **kwargs):
         diameter = min(width, height)
         super().__init__(x, y, diameter, diameter, **kwargs)
         self.stick = None
+        self.aim_settings = Gio.Settings(schema_id=APP_ID)
 
     @property
     def radius(self):
@@ -42,6 +51,17 @@ class GamepadSkillCasting(TouchControl):
     def draw_selection_border(self, cr, width, height):
         art.ring(cr, width / 2, height / 2, self.get_edit_chrome_radius(), self.is_selected)
 
+    def draw_mapping_mode_content(self, cr, width, height):
+        super().draw_mapping_mode_content(cr, width, height)
+        if self.stick is None:
+            return
+        cr.save()
+        art.rounded(cr, 1.5, 1.5, width - 3, height - 3, (height - 3) / 2)
+        cr.set_source_rgba(.22, .84, 1.0, .98)
+        cr.set_line_width(2)
+        cr.stroke()
+        cr.restore()
+
     def on_key_triggered(self, event: "Activation"):
         if not self.mapping_mode or not event.right_stick:
             return False
@@ -52,13 +72,21 @@ class GamepadSkillCasting(TouchControl):
             self.stop_gesture()
             return False
         self.aim_at(*self.stick.position)
+        self.queue_draw()
         return True
 
     def aim_at(self, x, y):
         # Manette reports square axis bounds. Preserve partial deflection and
-        # project only the corners onto the skill circle. Center is a valid
-        # aiming position and must keep the Android finger down.
-        scale = self.radius / max(1, hypot(x, y))
+        # project only the corners onto the skill circle. Neutral input means
+        # the player let go of the stick, so leave the last aim point in place.
+        distance = hypot(x, y)
+        deadzone = self.aim_settings.get_double("gamepad-skill-aim-deadzone") / 100
+        if distance <= deadzone:
+            return
+        travel = (min(1.0, distance) - deadzone) / (1.0 - deadzone)
+        exponent = self.aim_settings.get_double("gamepad-skill-aim-exponent")
+        travel = travel**exponent
+        scale = self.radius * travel / distance
         cx, cy = self.center
         self.touch(0, Motion.MOVE, cx + x * scale, cy + y * scale, replaceable=True)
 
@@ -78,3 +106,4 @@ class GamepadSkillCasting(TouchControl):
         if self.stick is not None:
             self.stick.release(self)
             self.stick = None
+            self.queue_draw()

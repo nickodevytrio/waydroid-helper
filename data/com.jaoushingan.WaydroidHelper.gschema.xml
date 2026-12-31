@@ -107,6 +107,16 @@
     <key name="default-handler-mouse-hover" type="b">
       <default>false</default>
     </key>
+    <key name="gamepad-skill-aim-deadzone" type="d">
+      <range min="0.0" max="30.0"/>
+      <default>12.0</default>
+      <summary>Gamepad skill aiming stick dead zone</summary>
+    </key>
+    <key name="gamepad-skill-aim-exponent" type="d">
+      <range min="1.0" max="2.0"/>
+      <default>1.4</default>
+      <summary>Gamepad skill aiming response curve</summary>
+    </key>
   </schema>
   <schema id="com.jaoushingan.WaydroidHelper.Gamepad">
     <key name="name" type="s"><default>''</default></key>

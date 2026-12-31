@@ -71,9 +71,38 @@ class WaydroidHelperWindow(Adw.ApplicationWindow):
         row.add_suffix(switch)
         group.add(row)
 
+        aim_group = Adw.PreferencesGroup(title=_("Gamepad skill aiming"))
+        page.add(aim_group)
+
+        def add_aim_setting(title, subtitle, key, minimum, maximum, step, digits):
+            setting_row = Adw.ActionRow(title=title, subtitle=subtitle)
+            scale = Gtk.Scale.new_with_range(
+                Gtk.Orientation.HORIZONTAL, minimum, maximum, step
+            )
+            scale.set_digits(digits)
+            scale.set_draw_value(True)
+            scale.set_size_request(190, -1)
+            scale.set_hexpand(True)
+            self.settings.bind(
+                key, scale, "value", Gio.SettingsBindFlags.DEFAULT
+            )
+            setting_row.add_suffix(scale)
+            aim_group.add(setting_row)
+
+        add_aim_setting(
+            _("Stick dead zone"),
+            _("Ignore stick drift near the centre; the last aim point stays fixed inside this zone."),
+            "gamepad-skill-aim-deadzone", 0, 30, 1, 0,
+        )
+        add_aim_setting(
+            _("Response curve"),
+            _("Higher values give finer control near the centre. 1.0 is linear."),
+            "gamepad-skill-aim-exponent", 1, 2, 0.1, 1,
+        )
+
         Dialog(
             title=_("Preferences"), parent=self, content_widget=toolbar,
-            content_width=480, content_height=220,
+            content_width=520, content_height=390,
         ).present()
 
     def open_extension(self, extension_id):

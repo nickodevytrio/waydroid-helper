@@ -100,6 +100,25 @@ class WaydroidHelperWindow(Adw.ApplicationWindow):
             "gamepad-skill-aim-exponent", 1, 2, 0.1, 1,
         )
 
+        mouse_group = Adw.PreferencesGroup(title=_("Mouse input"))
+        page.add(mouse_group)
+        scroll_row = Adw.ActionRow(
+            title=_("Scroll sensitivity"),
+            subtitle=_("1× keeps the current strength; higher values amplify mouse wheel and touchpad scroll sent to Android."),
+        )
+        scroll_scale = Gtk.Scale.new_with_range(
+            Gtk.Orientation.HORIZONTAL, 1, 16, 1
+        )
+        scroll_scale.set_digits(0)
+        scroll_scale.set_draw_value(True)
+        scroll_scale.set_size_request(190, -1)
+        scroll_scale.set_hexpand(True)
+        self.settings.bind(
+            "mouse-scroll-sensitivity", scroll_scale, "value", Gio.SettingsBindFlags.DEFAULT
+        )
+        scroll_row.add_suffix(scroll_scale)
+        mouse_group.add(scroll_row)
+
         Dialog(
             title=_("Preferences"), parent=self, content_widget=toolbar,
             content_width=520, content_height=390,

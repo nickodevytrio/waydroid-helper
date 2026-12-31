@@ -4,6 +4,8 @@ import asyncio
 import math
 from typing import TYPE_CHECKING
 
+from gi.repository import Gio
+
 from waydroid_helper.controller.android.input import AMotionEventAction
 from waydroid_helper.controller.core.control_msg import (
     MOUSE_CONTACT_BUTTONS,
@@ -16,6 +18,7 @@ from waydroid_helper.controller.core.control_msg import (
 from waydroid_helper.controller.core.event_bus import Event, EventType
 from waydroid_helper.controller.core.pinch import PINCH_LOOKUP_TIMEOUT, PinchContacts
 from waydroid_helper.controller.core.runtime import ControllerRuntimeContext
+from waydroid_helper.util.host import APP_ID
 from waydroid_helper.util.log import logger
 from waydroid_helper.util.numeric import clamp
 
@@ -28,6 +31,7 @@ class MouseInjector:
         self.event_bus = context.event_bus
         self.screen_geometry = context.screen_geometry
         self.adb = adb
+        self.settings = Gio.Settings(schema_id=APP_ID)
         self.natural_scroll = True
         self.mouse_hover = False
         self._current_x: float = 0
@@ -121,6 +125,7 @@ class MouseInjector:
         x, y = position or (self._current_x, self._current_y)
         w, h = self.screen_geometry.get_host_resolution()
         factor = 0.005 if surface else 1 / 16
+        factor *= self.settings.get_double("mouse-scroll-sensitivity")
         if self.natural_scroll:
             factor = -factor
 

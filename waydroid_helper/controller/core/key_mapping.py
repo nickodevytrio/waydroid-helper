@@ -6,6 +6,8 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from gi.repository import GLib
+
 from waydroid_helper.controller.core.key_system import Key, KeyCombination
 from waydroid_helper.util.log import logger
 
@@ -37,6 +39,10 @@ class _Press:
     sources: int = 1
     consumed: bool = False
     bindings: list[_Binding] = field(default_factory=list)
+    fallback: _Binding | None = None
+    fallback_source: Key | None = None
+    fallback_stick: GamepadRightStick | None = None
+    fallback_timer: int = 0
 
 
 @dataclass(slots=True)
@@ -46,6 +52,8 @@ class _Action:
 
 
 class KeyMappingManager:
+    CHORD_GRACE_MS = 60
+
     def __init__(self) -> None:
         self.cursor_position = (0, 0)
         self.has_bindings = False
@@ -109,9 +117,13 @@ class KeyMappingManager:
         for binding in self._legacy.get(key, ()):
             if len(binding.combo) == 1 and key in self._unordered_keys:
                 continue
-            if all(member in self._held for member in binding.combo):
+            if all(member in self._held for member in binding.combo) and not any(
+                len(active.combo) == 1
+                for member in binding.combo
+                for active in self._held[member].bindings
+            ):
                 yield binding
-        if ordered and None in ordered:
+        if ordered and None in ordered and key.logical not in self._prefixes:
             yield ordered[None]
 
     def press(
@@ -150,6 +162,12 @@ class KeyMappingManager:
                 break
             if not started:
                 continue
+            for member in binding.combo:
+                prefix_press = self._held.get(member)
+                if prefix_press and prefix_press.fallback_timer:
+                    GLib.source_remove(prefix_press.fallback_timer)
+                    prefix_press.fallback_timer = 0
+                    prefix_press.fallback = None
             press.consumed = True
             if binding.combo.unordered:
                 # Legacy chords complete in either order and end on any UP.
@@ -160,7 +178,31 @@ class KeyMappingManager:
             if not binding.combo.legacy or key.is_wheel:
                 break
             # Old layouts can intentionally send a key to several targets.
+        if press.consumed and key.logical in self._prefixes:
+            standalone = self._by_trigger.get(key.logical, {}).get(None)
+            if standalone is None:
+                standalone = next(
+                    (binding for binding in self._legacy.get(key, ()) if len(binding.combo) == 1),
+                    None,
+                )
+            if standalone is not None and not press.bindings:
+                press.fallback = standalone
+                press.fallback_source = key
+                press.fallback_stick = right_stick
+                press.fallback_timer = GLib.timeout_add(
+                    self.CHORD_GRACE_MS, self._start_fallback, key, press
+                )
         return press.consumed
+
+    def _start_fallback(self, key: Key, press: _Press) -> bool:
+        press.fallback_timer = 0
+        if self._held.get(key) is not press or press.bindings or press.fallback is None:
+            return GLib.SOURCE_REMOVE
+        if press.fallback_source is not None and self._start(
+            press.fallback, press.fallback_source, press.fallback_stick
+        ):
+            press.bindings.append(press.fallback)
+        return GLib.SOURCE_REMOVE
 
     def _start(self, binding: _Binding, key: Key, right_stick: GamepadRightStick | None) -> bool | None:
         slot = (binding.target, binding.row)
@@ -189,6 +231,14 @@ class KeyMappingManager:
         press.sources -= 1
         if press.sources:
             return
+        if press.fallback_timer:
+            GLib.source_remove(press.fallback_timer)
+            press.fallback_timer = 0
+            if press.fallback and not press.bindings:
+                if press.fallback_source is not None and self._start(
+                    press.fallback, press.fallback_source, press.fallback_stick
+                ):
+                    press.bindings.append(press.fallback)
         del self._held[key]
         for binding in press.bindings:
             if binding.combo.unordered:
@@ -211,6 +261,9 @@ class KeyMappingManager:
     def cancel(self) -> None:
         # The window stops all gestures, including toggles and timed gestures
         # that outlive their keys. Cancellation must not run release macros.
+        for press in self._held.values():
+            if press.fallback_timer:
+                GLib.source_remove(press.fallback_timer)
         self._sources.clear()
         self._held.clear()
         self._active.clear()

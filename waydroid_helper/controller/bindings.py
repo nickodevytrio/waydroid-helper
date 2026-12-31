@@ -151,8 +151,6 @@ def binding_conflicts(
     """Diagnose complete rows, including both sides of an unfinished swap."""
     issues: dict[Slot, str] = {}
     seen: dict[tuple[str, ...], list[tuple[Slot, KeyCombination]]] = {}
-    singles: dict[str, list[Slot]] = {}
-    prefixes: dict[str, list[Slot]] = {}
     for index, rows in enumerate(controls):
         for row, combos in rows.items():
             slot = index, row
@@ -178,15 +176,6 @@ def binding_conflicts(
                         message = _("%s is bound more than once") % combo.display_text
                         issues[slot] = issues[other] = message
                     seen.setdefault(order, []).append((slot, combo))
-                if combo.unordered:
-                    for name in names:
-                        prefixes.setdefault(name, []).append(slot)
-                elif combo.held:
-                    prefixes.setdefault(names[0], []).append(slot)
-                elif len(combo) == 1:
-                    singles.setdefault(names[0], []).append(slot)
-    for name in prefixes.keys() & singles.keys():
-        message = _("%s cannot be both a standalone key and a prefix") % name
-        for slot in prefixes[name] + singles[name]:
-            issues[slot] = message
+    # The dispatcher defers a standalone action while either ordered or
+    # unordered chords sharing that key get a chance to start.
     return issues

@@ -117,6 +117,11 @@
       <default>1.4</default>
       <summary>Gamepad skill aiming response curve</summary>
     </key>
+    <key name="mouse-scroll-sensitivity" type="d">
+      <range min="1.0" max="16.0"/>
+      <default>1.0</default>
+      <summary>Mouse wheel and touchpad scroll sensitivity</summary>
+    </key>
   </schema>
   <schema id="com.jaoushingan.WaydroidHelper.Gamepad">
     <key name="name" type="s"><default>''</default></key>

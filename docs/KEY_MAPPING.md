@@ -74,7 +74,7 @@ Prefixes are keyboard keys. New bindings treat the left and right versions of ea
 
 Helper keeps prefix keys from reaching Android. If you bind `K+J`, you cannot also give `K` a standalone action. You can temporarily reuse a key while swapping two bindings. Before saving, resolve the conflicts marked in red, including any overlap between an existing profile and a new window shortcut.
 
-Combinations from older layouts still work in either order. If the first key has no action of its own, Android may also receive it. Recording a binding again sets its trigger order without changing the other bindings.
+Combinations from older layouts still work in either order. Gamepad combinations consume both buttons while waiting for the other button, then trigger only the combined action. A button used in a gamepad combination cannot also have its own standalone action. Recording a keyboard binding again sets its trigger order without changing the other bindings.
 
 #### Unmapped input passthrough
 

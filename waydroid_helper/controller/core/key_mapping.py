@@ -52,6 +52,7 @@ class KeyMappingManager:
         self._motion: list[Callable[[tuple[int, int]], None]] = []
         self._by_trigger: dict[Key, dict[Key | None, _Binding]] = {}
         self._prefixes: set[Key] = set()
+        self._unordered_keys: set[Key] = set()
         self._legacy: dict[Key, list[_Binding]] = {}
         self._sources: dict[object, Key] = {}
         self._held: dict[Key, _Press] = {}
@@ -63,6 +64,7 @@ class KeyMappingManager:
         self._motion.clear()
         self._by_trigger.clear()
         self._prefixes.clear()
+        self._unordered_keys.clear()
         self._legacy.clear()
         self.has_bindings = False
         for target in controls:
@@ -78,6 +80,12 @@ class KeyMappingManager:
                     if combo.legacy:
                         for key in combo:
                             self._legacy.setdefault(key, []).append(binding)
+                        if combo.unordered:
+                            # Legacy gamepad chords are unordered. Consume
+                            # either member while waiting for the other, and
+                            # don't start a colliding one-key action first.
+                            self._unordered_keys.update(combo)
+                            self._prefixes.update(combo)
                     else:
                         self._by_trigger.setdefault(combo.trigger, {})[combo.held] = binding
                         if combo.held:
@@ -99,6 +107,8 @@ class KeyMappingManager:
                 if not press.bindings and held.logical in ordered:
                     yield ordered[held.logical]
         for binding in self._legacy.get(key, ()):
+            if len(binding.combo) == 1 and key in self._unordered_keys:
+                continue
             if all(member in self._held for member in binding.combo):
                 yield binding
         if ordered and None in ordered:

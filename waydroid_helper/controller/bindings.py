@@ -178,7 +178,10 @@ def binding_conflicts(
                         message = _("%s is bound more than once") % combo.display_text
                         issues[slot] = issues[other] = message
                     seen.setdefault(order, []).append((slot, combo))
-                if combo.held:
+                if combo.unordered:
+                    for name in names:
+                        prefixes.setdefault(name, []).append(slot)
+                elif combo.held:
                     prefixes.setdefault(names[0], []).append(slot)
                 elif len(combo) == 1:
                     singles.setdefault(names[0], []).append(slot)

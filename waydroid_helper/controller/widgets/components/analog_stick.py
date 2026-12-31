@@ -73,6 +73,18 @@ class AnalogStick(PanControl):
             create_switch_config("recenter", _("Resume panning at the edge"), True)
         )
         self.add_config_item(
+            create_switch_config(
+                "pause_before_camera_move",
+                pgettext("Controller Widgets", "Pause before first camera move"),
+                False,
+                description=pgettext(
+                    "Controller Widgets",
+                    "Touch down briefly before moving. Some games need this pause to recognize a camera drag.",
+                ),
+                sensitive=self.DEFAULT_ACTION == "look",
+            )
+        )
+        self.add_config_item(
             create_slider_config(
                 "reset_delay_ms",
                 pgettext("Controller Widgets", "Reset delay (ms)"),
@@ -93,6 +105,7 @@ class AnalogStick(PanControl):
         self._pan_followup_timer = 0
         self.add_config_change_callback("action", self._on_pan_config_changed)
         self.add_config_change_callback("recenter", self._on_pan_config_changed)
+        self.add_config_change_callback("pause_before_camera_move", self._on_pan_config_changed)
         self.add_config_change_callback("reset_delay_ms", self._on_pan_config_changed)
         self.config_manager.connect(
             "confirmed", lambda *_: self._sync_pan_config()
@@ -120,6 +133,8 @@ class AnalogStick(PanControl):
         recenter = bool(self.get_config_value("recenter"))
         delay = self.get_config_value("reset_delay_ms")
         self._pan_session.set_recenter(recenter)
+        pause_before_move = bool(self.get_config_value("pause_before_camera_move"))
+        self._pan_session.set_start_delay_ms(32 if look and pause_before_move else 0)
         try:
             self._pan_session.set_reset_delay_ms(float(delay or 0))
         except (TypeError, ValueError):
@@ -130,6 +145,7 @@ class AnalogStick(PanControl):
             else (self.MIN_WIDTH, self.MIN_HEIGHT)
         )
         self.config_manager.set_sensitive("reset_delay_ms", look and recenter)
+        self.config_manager.set_sensitive("pause_before_camera_move", look)
 
     @property
     def center(self):

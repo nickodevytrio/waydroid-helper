@@ -215,11 +215,13 @@ class CameraPanSession:
         *,
         batch_interval_s: float = DEFAULT_BATCH_INTERVAL_S,
         reset_delay_ms: float = 0.0,
+        start_delay_ms: float = 0.0,
         recenter: bool = True,
     ) -> None:
         self._target = target
         self.batch_interval_s = max(0.001, float(batch_interval_s))
         self.reset_delay_ms = max(0.0, float(reset_delay_ms))
+        self.start_delay_ms = max(0.0, float(start_delay_ms))
         self.recenter = bool(recenter)
 
         self._state: CameraPanState = CameraPanState.OFF
@@ -256,6 +258,9 @@ class CameraPanSession:
 
     def set_reset_delay_ms(self, delay_ms: float) -> None:
         self.reset_delay_ms = max(0.0, float(delay_ms))
+
+    def set_start_delay_ms(self, delay_ms: float) -> None:
+        self.start_delay_ms = max(0.0, float(delay_ms))
 
     def set_recenter(self, enabled: bool) -> None:
         self.recenter = bool(enabled)
@@ -383,8 +388,15 @@ class CameraPanSession:
         if self._state == CameraPanState.ARMED:
             if not self._press_down_at_anchor(active_bounds):
                 return FlushResult()
-            # Initial start from ARMED applies motion right away for zero
-            # startup latency.
+            # Some games require a short stationary hold before they recognize
+            # a touch as a camera drag. Keep the pending delta until the first
+            # move is allowed; zero-delay mode preserves the low-latency path.
+            if self.start_delay_ms > 0.0:
+                self._move_ready_at = now + self.start_delay_ms / 1000.0
+                return FlushResult(
+                    needs_followup=True,
+                    followup_delay_s=self.start_delay_ms / 1000.0,
+                )
             return self._advance_contact(now, active_bounds, allow_immediate_recenter=True)
 
         if self._state == CameraPanState.CONTACT:

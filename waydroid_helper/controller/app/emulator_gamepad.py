@@ -39,6 +39,9 @@ class ConnectedGamepad:
     stick_positions: dict = field(default_factory=lambda: {
         "left": [0.0, 0.0], "right": [0.0, 0.0],
     })
+    filtered_sticks: dict = field(default_factory=lambda: {
+        "left": [0.0, 0.0], "right": [0.0, 0.0],
+    })
     active_sticks: set = field(default_factory=set)
     wait_for_center: set = field(default_factory=set)
 
@@ -315,15 +318,27 @@ class GamepadInput:
             elif not releases_only and strength >= 0.55:
                 self._transition(device, name, True)
 
+    STICK_SMOOTH_ALPHA = 0.35
+
     def _update_stick(self, device, code, value):
         window = self.window
         pad = self.devices[device]
         stick = "left" if code < 3 else "right"
         vector = pad.stick_positions[stick]
         vector[0 if code in (0, 3) else 1] = value
+        filtered = pad.filtered_sticks[stick]
+        if hypot(*vector) <= .02:
+            filtered[0] = 0.0
+            filtered[1] = 0.0
+        else:
+            alpha = self.STICK_SMOOTH_ALPHA
+            filtered[0] += alpha * (vector[0] - filtered[0])
+            filtered[1] += alpha * (vector[1] - filtered[1])
         if stick in pad.wait_for_center:
             if hypot(*vector) <= .12:
                 pad.wait_for_center.discard(stick)
+                filtered[0] = 0.0
+                filtered[1] = 0.0
             return True
         if (
             not self._accept_input()
@@ -337,13 +352,13 @@ class GamepadInput:
         cursor = getattr(window, "cursor_mode", None)
         if cursor is not None and cursor.active:
             if stick == "left":
-                cursor.set_vector(*vector)
+                cursor.set_vector(*filtered)
             # swallow right stick (and left stick non-movement side effects)
             return True
-        if stick == "right" and pad.right_stick.update(*vector):
+        if stick == "right" and pad.right_stick.update(*filtered):
             return True
         window.event_bus.emit(
-            Event(EventType.GAMEPAD_STICK, self, (device, stick, *vector))
+            Event(EventType.GAMEPAD_STICK, self, (device, stick, *filtered))
         )
 
     def _release_sticks(self, device):
@@ -351,6 +366,10 @@ class GamepadInput:
         if pad is None:
             return
         for stick in pad.active_sticks:
+            filtered = pad.filtered_sticks.get(stick)
+            if filtered is not None:
+                filtered[0] = 0.0
+                filtered[1] = 0.0
             self.window.event_bus.emit(
                 Event(EventType.GAMEPAD_STICK, self, (device, stick, 0.0, 0.0))
             )
